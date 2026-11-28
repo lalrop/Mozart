@@ -1154,6 +1154,39 @@
             .form-box { padding: 2rem 1.5rem; }
             .about-accent { display: none; }
         }
+
+        /* AVISO DE COOKIES */
+        .cookie-banner {
+            position: fixed; left: 1.5rem; right: 1.5rem; bottom: 1.5rem; z-index: 9999;
+            max-width: 640px; margin: 0 auto;
+            background: var(--black-mid); border: 1px solid rgba(201,168,76,0.35);
+            padding: 1.25rem 1.5rem; display: none; gap: 1rem; align-items: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+        }
+        .cookie-banner.show { display: flex; }
+        .cookie-banner p { font-size: 0.8rem; line-height: 1.6; color: var(--text-soft); flex: 1; }
+        .cookie-actions { display: flex; gap: 0.6rem; flex-shrink: 0; }
+        .cookie-btn {
+            font-family: 'Montserrat', sans-serif; font-size: 0.7rem; font-weight: 600;
+            letter-spacing: 0.15em; text-transform: uppercase; padding: 0.7rem 1.1rem;
+            cursor: pointer; border: 1px solid var(--gold); transition: var(--t);
+        }
+        .cookie-btn.accept { background: var(--gold); color: var(--black); }
+        .cookie-btn.accept:hover { background: var(--gold-light); }
+        .cookie-btn.reject { background: transparent; color: var(--gold); }
+        .cookie-btn.reject:hover { background: rgba(201,168,76,0.1); }
+        .cookie-link {
+            background: none; border: none; cursor: pointer; padding: 0;
+            font-family: inherit; font-size: 0.78rem; color: rgba(255,255,255,0.5);
+            text-decoration: underline;
+        }
+        .cookie-link:hover { color: var(--gold); }
+        .form-privacy { margin-top: 0.9rem; font-size: 0.72rem; line-height: 1.5; color: rgba(255,255,255,0.45); }
+        @media (max-width: 600px) {
+            .cookie-banner { flex-direction: column; align-items: stretch; left: 1rem; right: 1rem; bottom: 1rem; }
+            .cookie-actions { justify-content: stretch; }
+            .cookie-btn { flex: 1; }
+        }
     </style>
 </head>
 <body>
@@ -1625,6 +1658,7 @@
                     <div class="fg"><label for="f-msg">Cuéntanos más</label><textarea id="f-msg" name="mensaje" placeholder="Describe tu evento, ubicación, preferencias musicales, etc."></textarea></div>
                     <button type="submit" class="form-submit">Solicitar Cotización</button>
                     <p class="form-msg" id="form-msg" role="status" aria-live="polite"></p>
+                    <p class="form-privacy">Los datos que ingreses se envían por WhatsApp a Mozart Chile y se usan solo para responder tu solicitud de cotización.</p>
                 </form>
             </div>
         </div>
@@ -1660,6 +1694,7 @@
         </div>
         <div class="foot-bottom">
             <p class="foot-copy">© 2026 Mozart Producciones · Todos los derechos reservados</p>
+            <button type="button" class="cookie-link" id="cookie-settings">Preferencias de cookies</button>
         </div>
     </div>
 </footer>
@@ -1675,7 +1710,74 @@
     </div>
 </div>
 
+<!-- AVISO DE COOKIES -->
+<div class="cookie-banner" id="cookie-banner" role="dialog" aria-live="polite" aria-label="Aviso de cookies">
+    <p>Usamos cookies de Google Analytics para entender cómo se usa el sitio y mejorarlo. Solo se activan si las aceptas.</p>
+    <div class="cookie-actions">
+        <button type="button" class="cookie-btn reject" id="cookie-reject">Rechazar</button>
+        <button type="button" class="cookie-btn accept" id="cookie-accept">Aceptar</button>
+    </div>
+</div>
+
 <script>
+    // ===== Google Analytics 4 con consentimiento =====
+    // GA4 solo se carga si el visitante acepta las cookies. Cloudflare Web Analytics (sin cookies) mide igual a todos.
+    (function () {
+        const GA_ID = 'G-SEWJ1WWXW7';
+        const KEY = 'mozart_cookie_consent'; // 'granted' | 'denied'
+        const banner = document.getElementById('cookie-banner');
+        let loaded = false;
+
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { dataLayer.push(arguments); };
+
+        function getConsent() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+        function setConsent(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+
+        function loadGA() {
+            if (loaded) return;
+            loaded = true;
+            const s = document.createElement('script');
+            s.async = true;
+            s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+            document.head.appendChild(s);
+            gtag('js', new Date());
+            gtag('config', GA_ID, { anonymize_ip: true });
+        }
+
+        // Envía un evento solo si el visitante aceptó
+        window.trackEvent = function (name, params) {
+            if (loaded) gtag('event', name, params || {});
+        };
+
+        const consent = getConsent();
+        if (consent === 'granted') loadGA();
+        else if (consent !== 'denied') banner.classList.add('show');
+
+        document.getElementById('cookie-accept').addEventListener('click', function () {
+            setConsent('granted'); banner.classList.remove('show'); loadGA();
+        });
+        document.getElementById('cookie-reject').addEventListener('click', function () {
+            setConsent('denied'); banner.classList.remove('show');
+            if (loaded) location.reload(); // si había aceptado antes, recarga para detener GA
+        });
+        document.getElementById('cookie-settings').addEventListener('click', function () {
+            banner.classList.add('show');
+        });
+
+        // Eventos de conversión: clics en WhatsApp, correo, teléfono e Instagram
+        document.addEventListener('click', function (e) {
+            const a = e.target.closest('a[href]');
+            if (!a) return;
+            const href = a.getAttribute('href');
+            const zona = (a.closest('section, footer, nav') || {}).id || 'otro';
+            if (href.indexOf('wa.me') !== -1) trackEvent('click_whatsapp', { ubicacion: zona });
+            else if (href.indexOf('mailto:') === 0) trackEvent('click_email', { ubicacion: zona });
+            else if (href.indexOf('tel:') === 0) trackEvent('click_telefono', { ubicacion: zona });
+            else if (href.indexOf('instagram.com') !== -1) trackEvent('click_instagram', { ubicacion: zona });
+        }, true);
+    })();
+
     // Evita saltos automáticos: siempre se inicia arriba, sin restaurar scroll ni anclas
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -1721,6 +1823,7 @@
             '*N° de asistentes:* ' + (v('asistentes') || '—') + '\n' +
             '*Mensaje:* ' + (v('mensaje') || '—');
         const url = 'https://wa.me/56936572147?text=' + encodeURIComponent(texto);
+        trackEvent('generate_lead', { tipo_evento: v('tipo'), asistentes: v('asistentes') || 'sin dato' });
 
         const w = window.open(url, '_blank');
         if (w) { w.opener = null; } else { window.location.href = url; } // si el navegador bloquea la ventana nueva
@@ -1736,6 +1839,7 @@
 
         function openModal(videoId) {
             if (!videoId) return;
+            trackEvent('ver_video', { video_id: videoId });
             frame.src = 'https://www.youtube-nocookie.com/embed/' + videoId + '?autoplay=1&rel=0&modestbranding=1';
             modal.classList.add('open');
             modal.setAttribute('aria-hidden', 'false');
